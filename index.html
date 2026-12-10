@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>キッチン・レシピビューア（iPhone向け）</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #18181d;
+      color: #ffffff;
+      margin: 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    h1 {
+      font-size: 20px;
+      margin: 8px 0 4px;
+      text-align: center;
+    }
+    .guide {
+      font-size: 13px;
+      color: #cccccc;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .recipe-card {
+      width: 100%;
+      max-width: 480px;
+      background: #262630;
+      border-radius: 16px;
+      padding: 20px;
+      box-sizing: border-box;
+      margin-bottom: 14px;
+    }
+    .step-badge {
+      display: inline-block;
+      background: #ff6b35;
+      color: #fff;
+      font-size: 13px;
+      font-weight: bold;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .step-text {
+      font-size: 20px;
+      line-height: 1.55;
+      font-weight: 600;
+      min-height: 110px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    button {
+      flex: 1;
+      padding: 12px;
+      font-size: 15px;
+      font-weight: bold;
+      border: none;
+      border-radius: 10px;
+      background: #3d3d4d;
+      color: #fff;
+    }
+    .camera-card {
+      width: 100%;
+      max-width: 480px;
+      background: #262630;
+      border-radius: 16px;
+      padding: 12px;
+      box-sizing: border-box;
+      text-align: center;
+    }
+    video {
+      width: 100%;
+      max-height: 220px;
+      object-fit: cover;
+      border-radius: 12px;
+      transform: scaleX(-1);
+      background: #000;
+    }
+    .status {
+      margin-top: 8px;
+      font-size: 13px;
+      color: #4ecdc4;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>🍳 ハンズフリー・レシピ</h1>
+  <div class="guide">手を<strong>左→右</strong>に振ると「次へ」、<strong>右→左</strong>に振ると「戻る」</div>
+
+  <div class="recipe-card">
+    <span class="step-badge" id="step-badge">STEP 1 / 4</span>
+    <div class="step-text" id="step-text">材料を用意します：鶏もも肉 300g、玉ねぎ 1/2個、卵 3個、めんつゆ 大さじ3。</div>
+    <div class="btn-row">
+      <button type="button" onclick="prevStep()">◀ 戻る</button>
+      <button type="button" onclick="nextStep()">次へ ▶</button>
+    </div>
+  </div>
+
+  <div class="camera-card">
+    <video id="input_video" autoplay playsinline muted></video>
+    <div class="status" id="status-text">カメラ準備中...</div>
+  </div>
+
+  <script>
+    const steps = [
+      "材料を用意します：鶏もも肉 300g、玉ねぎ 1/2個、卵 3個、めんつゆ 大さじ3。",
+      "鶏もも肉は一口大に切り、玉ねぎは薄切りにします。卵は軽く溶いておきます。",
+      "フライパンにめんつゆと水100mlを入れて沸騰させ、鶏肉と玉ねぎを中火で5分煮ます。",
+      "溶き卵の2/3を回し入れて蓋をし1分、残りの卵を加えて半熟になったら完成です！"
+    ];
+
+    let idx = 0;
+    let prevX = null;
+    let locked = false;
+
+    function render() {
+      document.getElementById("step-badge").innerText = `STEP ${idx + 1} / ${steps.length}`;
+      document.getElementById("step-text").innerText = steps[idx];
+    }
+
+    function nextStep() {
+      if (idx < steps.length - 1) {
+        idx++;
+        render();
+      }
+    }
+
+    function prevStep() {
+      if (idx > 0) {
+        idx--;
+        render();
+      }
+    }
+
+    const videoEl = document.getElementById("input_video");
+    const statusEl = document.getElementById("status-text");
+
+    function setLock(msg) {
+      locked = true;
+      statusEl.innerText = msg;
+      setTimeout(() => {
+        locked = false;
+      }, 1200);
+    }
+
+    function onResults(results) {
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        if (!locked) statusEl.innerText = "✋ 手を認識中（左右にスワイプ）";
+        const x = results.multiHandLandmarks[0][8].x;
+        if (prevX !== null && !locked) {
+          const dx = x - prevX;
+          if (dx < -0.18) {
+            nextStep();
+            setLock("👉 次へ進みました");
+          } else if (dx > 0.18) {
+            prevStep();
+            setLock("👈 前に戻りました");
+          }
+        }
+        prevX = x;
+      } else {
+        if (!locked) statusEl.innerText = "インカメラに手を映してください";
+        prevX = null;
+      }
+    }
+
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.7
+    });
+    hands.onResults(onResults);
+
+    const cam = new Camera(videoEl, {
+      onFrame: async () => {
+        await hands.send({ image: videoEl });
+      },
+      facingMode: "user",
+      width: 480,
+      height: 360
+    });
+    cam.start();
+  </script>
+</body>
+</html>
